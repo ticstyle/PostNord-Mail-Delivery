@@ -1,7 +1,7 @@
 """Sensor platform for PostNord Mail Delivery."""
 
 import logging
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -46,7 +46,14 @@ async def async_setup_entry(
     coordinator: PostNordUpdateCoordinator = hass.data[DOMAIN][config_entry.entry_id]
     postal_code: str = config_entry.data[CONF_POSTALCODE]
 
-    sensor_types = ["days", "friendly_en", "friendly_sv", "date", "city"]
+    sensor_types = [
+        "days",
+        "friendly_en",
+        "friendly_sv",
+        "date",
+        "upcoming_date",
+        "city",
+    ]
 
     async_add_entities(
         [
@@ -108,6 +115,12 @@ class PostNordDeliverySensor(
             self._attr_name = "Next Delivery"
             self._attr_icon = "mdi:calendar-clock"
             self._attr_device_class = SensorDeviceClass.DATE
+        elif self._sensor_type == "upcoming_date":
+            self.entity_id = f"sensor.{DOMAIN}_{cleaned_code}_upcoming_delivery"
+            self._attr_unique_id = f"{DOMAIN}_{cleaned_code}_upcoming_delivery"
+            self._attr_name = "Upcoming Delivery"
+            self._attr_icon = "mdi:calendar-clock"
+            self._attr_device_class = SensorDeviceClass.DATE
         elif self._sensor_type == "city":
             self.entity_id = f"sensor.{DOMAIN}_{cleaned_code}_postal_city"
             self._attr_unique_id = f"{DOMAIN}_{cleaned_code}_postal_city"
@@ -161,17 +174,20 @@ class PostNordDeliverySensor(
         if self._sensor_type == "friendly_sv":
             return self._compute_status_by_lang("sv", state)
 
-        if self._sensor_type == "date":
-            next_delivery = self.coordinator.data.get("next_delivery")
-            if isinstance(next_delivery, datetime):
-                return next_delivery.date()
-            if isinstance(next_delivery, date):
-                return next_delivery
-            if isinstance(next_delivery, str):
+        if self._sensor_type in ("date", "upcoming_date"):
+            date_key = (
+                "next_delivery" if self._sensor_type == "date" else "upcoming_delivery"
+            )
+            delivery_date = self.coordinator.data.get(date_key)
+            if isinstance(delivery_date, datetime):
+                return delivery_date.date()
+            if isinstance(delivery_date, date):
+                return delivery_date
+            if isinstance(delivery_date, str):
                 try:
                     return (
-                        datetime.strptime(next_delivery.strip(), "%Y-%m-%d")
-                        .replace(tzinfo=timezone.utc)
+                        datetime.strptime(delivery_date.strip(), "%Y-%m-%d")
+                        .replace(tzinfo=UTC)
                         .date()
                     )
                 except ValueError:
