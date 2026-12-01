@@ -1,7 +1,8 @@
 """DataUpdateCoordinator for PostNord Mail Delivery."""
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -10,6 +11,41 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .const import DOMAIN, UPDATE_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
+
+SWEDISH_MONTHS = {
+    "januari": "01",
+    "februari": "02",
+    "mars": "03",
+    "april": "04",
+    "maj": "05",
+    "juni": "06",
+    "juli": "07",
+    "augusti": "08",
+    "september": "09",
+    "oktober": "10",
+    "november": "11",
+    "december": "12",
+}
+
+
+def _parse_swedish_date(date_text: str) -> str | None:
+    """Convert a PostNord date such as '30 november, 2026' to ISO format."""
+    date_parts = date_text.split()
+    if len(date_parts) < 3:
+        return None
+
+    month_number = SWEDISH_MONTHS.get(date_parts[1].lower().rstrip(","))
+    if month_number is None:
+        return None
+
+    try:
+        parsed_date = datetime.strptime(
+            f"{date_parts[2]}-{month_number}-{date_parts[0]}",
+            "%Y-%m-%d",
+        )
+    except ValueError:
+        return None
+    return parsed_date.strftime("%Y-%m-%d")
 
 
 class PostNordUpdateCoordinator(DataUpdateCoordinator):
@@ -25,7 +61,7 @@ class PostNordUpdateCoordinator(DataUpdateCoordinator):
             update_interval=UPDATE_INTERVAL,
         )
 
-    async def _async_update_data(self):
+    async def _async_update_data(self) -> dict[str, Any]:
         """Fetch data from PostNord API."""
         url = f"https://portal.postnord.com/api/sendoutarrival/closest?postalCode={self.postal_code}"
         session = async_get_clientsession(self.hass)
@@ -37,49 +73,31 @@ class PostNordUpdateCoordinator(DataUpdateCoordinator):
         except Exception as err:
             raise UpdateFailed(f"Error communicating with PostNord API: {err}") from err
 
-        # Säker och robust datumparsning
-        delivery_text = str(data.get("delivery", "")).strip()
-        arr = delivery_text.split()
+        delivery_date_text = str(data.get("delivery") or "").strip()
+        upcoming_date_text = str(data.get("upcoming") or "").strip()
+        formatted_delivery_date = _parse_swedish_date(delivery_date_text)
+        formatted_upcoming_date = _parse_swedish_date(upcoming_date_text)
 
-        date_table = {
-            "januari": "01",
-            "februari": "02",
-            "mars": "03",
-            "april": "04",
-            "maj": "05",
-            "juni": "06",
-            "juli": "07",
-            "augusti": "08",
-            "september": "09",
-            "oktober": "10",
-            "november": "11",
-            "december": "12",
-        }
-
-        if len(arr) >= 3:
-            day = arr[0].zfill(2)
-            month_name = arr[1].lower().rstrip(",")
-            year = arr[2]
-            month = date_table.get(month_name, "01")
-            formatted_date = f"{year}-{month}-{day}"
-
+        state_value: int | str
+        if formatted_delivery_date is not None:
             try:
-                next_date = datetime.strptime(formatted_date, "%Y-%m-%d").replace(
-                    tzinfo=timezone.utc
-                )
-                num_days = (next_date - datetime.now(timezone.utc)).days + 1
+                delivery_date = datetime.strptime(
+                    formatted_delivery_date, "%Y-%m-%d"
+                ).replace(tzinfo=UTC)
+                num_days = (delivery_date - datetime.now(UTC)).days + 1
                 state_value = max(num_days, 0)
             except ValueError:
-                state_value = delivery_text
+                state_value = delivery_date_text
         else:
-            formatted_date = (
-                delivery_text if delivery_text else "Ingen utdelning planerad"
+            formatted_delivery_date = (
+                delivery_date_text if delivery_date_text else "Ingen utdelning planerad"
             )
-            state_value = formatted_date
+            state_value = formatted_delivery_date
 
         return {
             "state": state_value,
-            "next_delivery": formatted_date,
+            "next_delivery": formatted_delivery_date,
+            "upcoming_delivery": formatted_upcoming_date,
             "postal_city": data.get("city", "").capitalize(),
-            "last_update": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+            "last_update": datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S"),
         }

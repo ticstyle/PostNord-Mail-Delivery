@@ -21,7 +21,7 @@ To add this integration, please add the custom repository `https://github.com/ti
 The integration automatically handles translations natively under the hood. It exposes dedicated sensors for both Swedish and English text status outputs simultaneously, allowing you to force Swedish display texts even if your global Home Assistant profile language is set to English.
 
 ## ✨ Features
-* **Device-Centric Architecture:** Instead of burying data inside attributes, the integration generates a clean Device element inside Home Assistant containing 5 dedicated, high-level sensors.
+* **Device-Centric Architecture:** Instead of burying data inside attributes, the integration generates a clean Device element inside Home Assistant containing 6 dedicated, high-level sensors.
 * **Automation-Friendly Core:** The primary days sensor returns a raw numeric integer (`0` for today, `1` for tomorrow), making automation conditions dead simple.
 * **Dashboard Ready:** Native sensors mean you can add tracking elements directly to your Lovelace UI using standard entity cards—no advanced Jinja templates required.
 * **100% Async & Safe:** Fully optimized using Home Assistant executor threads to prevent blocking the main event loop during file operations.
@@ -39,7 +39,7 @@ Via [HACS](https://hacs.xyz/) or manually copy the `postnord_mail_delivery` fold
 Add the integration via the Home Assistant User Interface. You can set up multiple instances to track different postal codes simultaneously.
 
 ## 📊 Available Entities
-When configuring a postal code (e.g., `11122`), the integration automatically registers a device named **PostNord 111 22** containing the following 5 entities:
+When configuring a postal code (e.g., `11122`), the integration automatically registers a device named **PostNord 111 22** containing the following 6 entities:
 
 | Entity ID | Name in UI | State Example | Description |
 | :--- | :--- | :--- | :--- |
@@ -47,6 +47,7 @@ When configuring a postal code (e.g., `11122`), the integration automatically re
 | `sensor.postnord_mail_delivery_11122_friendly_status_en` | Friendly Status (EN) | `Tomorrow` | English relative status phrase (`Today`, `Tomorrow`, `In X days`). |
 | `sensor.postnord_mail_delivery_11122_friendly_status_sv` | Friendly Status (SV) | `I morgon` | Swedish relative status phrase (`I dag`, `I morgon`, `Om X dagar`). |
 | `sensor.postnord_mail_delivery_11122_next_delivery` | Next Delivery | `2026-07-03` | Explicit date string formatted as `YYYY-MM-DD`. |
+| `sensor.postnord_mail_delivery_11122_upcoming_delivery` | Upcoming Delivery | `2026-07-05` | Date of the following scheduled delivery, formatted as `YYYY-MM-DD`. |
 | `sensor.postnord_mail_delivery_11122_postal_city` | Postal City | `Stockholm` | The verified city destination from the PostNord register. |
 
 ### Entity Attributes
@@ -64,4 +65,5 @@ content: >
   Nästa postutdelning är: **{{ states('sensor.postnord_mail_delivery_11122_friendly_status_sv') }}**
   
   Exakt datum: {{ states('sensor.postnord_mail_delivery_11122_next_delivery') }}  
+  Nästa datum därefter: {{ states('sensor.postnord_mail_delivery_11122_upcoming_delivery') }}
   Ort: {{ states('sensor.postnord_mail_delivery_11122_postal_city') }}
